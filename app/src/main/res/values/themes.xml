@@ -1,9 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Base.Theme.RateCalculator" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your light theme here. -->
-        <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
-    </style>
-
-    <style name="Theme.RateCalculator" parent="Base.Theme.RateCalculator"/>
+<resources>
+    <!-- Only used for the window before Compose draws; the real theme is ui/theme/Theme.kt -->
+    <style name="Theme.RateCalculator" parent="android:Theme.Material.Light.NoActionBar" />
 </resources>
