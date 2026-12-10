@@ -64,6 +64,7 @@ private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLIS
 fun MonthsScreen(
     vm: MonthsViewModel,
     onMonthClick: (YearMonth) -> Unit,
+    onWorkTypes: () -> Unit,
 ) {
     val months by vm.months.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -91,6 +92,10 @@ fun MonthsScreen(
                         Icon(Icons.Default.MoreVert, contentDescription = "Menu")
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Work types") },
+                            onClick = { menuOpen = false; onWorkTypes() },
+                        )
                         DropdownMenuItem(
                             text = { Text("Import data file") },
                             onClick = {

@@ -15,6 +15,8 @@ import com.rate.calculator.ui.month.MonthDetailViewModel
 import com.rate.calculator.ui.months.MonthsScreen
 import com.rate.calculator.ui.months.MonthsViewModel
 import com.rate.calculator.ui.theme.RateTheme
+import com.rate.calculator.ui.worktypes.WorkTypesScreen
+import com.rate.calculator.ui.worktypes.WorkTypesViewModel
 import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
@@ -31,6 +33,13 @@ class MainActivity : ComponentActivity() {
                         MonthsScreen(
                             vm = viewModel { MonthsViewModel(repo) },
                             onMonthClick = { nav.navigate(Routes.month(it)) },
+                            onWorkTypes = { nav.navigate(Routes.WORK_TYPES) },
+                        )
+                    }
+                    composable(Routes.WORK_TYPES) {
+                        WorkTypesScreen(
+                            vm = viewModel { WorkTypesViewModel(repo) },
+                            onBack = { nav.popBackStack() },
                         )
                     }
                     composable(
@@ -52,5 +61,6 @@ class MainActivity : ComponentActivity() {
 object Routes {
     const val MONTHS = "months"
     const val MONTH = "month/{ym}"
+    const val WORK_TYPES = "work-types"
     fun month(ym: YearMonth) = "month/$ym" // e.g. month/2026-10
 }

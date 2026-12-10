@@ -51,14 +51,19 @@ class DataRepository(file: File, scope: CoroutineScope) {
         d.copy(workTypes = d.workTypes.map { if (it.id == id) it.copy(archived = archived) else it })
     }
 
-    /** Moves a work type one place up (-1) or down (+1) in the list. */
+    /**
+     * Moves a work type one place up (-1) or down (+1), swapping it with the
+     * nearest type in the same group (active or archived), so hidden archived
+     * types never make a move look like it did nothing.
+     */
     suspend fun moveWorkType(id: Int, delta: Int) = update { d ->
-        val sorted = d.workTypes.sortedBy { it.sortOrder }.toMutableList()
-        val from = sorted.indexOfFirst { it.id == id }
-        val to = from + delta
-        if (from < 0 || to !in sorted.indices) return@update d
-        sorted.add(to, sorted.removeAt(from))
-        d.copy(workTypes = sorted.mapIndexed { i, t -> t.copy(sortOrder = i) })
+        d.copy(workTypes = WorkTypeOrder.move(d.workTypes, id, delta))
+    }
+
+    /** Deletes a work type only if no saved day uses it; otherwise does nothing. */
+    suspend fun deleteWorkType(id: Int) = update { d ->
+        if (d.days.values.any { day -> day.items.any { it.type == id } }) d
+        else d.copy(workTypes = d.workTypes.filterNot { it.id == id })
     }
 
     // ---------- Days ----------
