@@ -10,6 +10,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.rate.calculator.ui.day.DayEditScreen
+import com.rate.calculator.ui.day.DayEditViewModel
 import com.rate.calculator.ui.month.MonthDetailScreen
 import com.rate.calculator.ui.month.MonthDetailViewModel
 import com.rate.calculator.ui.months.MonthsScreen
@@ -17,6 +19,7 @@ import com.rate.calculator.ui.months.MonthsViewModel
 import com.rate.calculator.ui.theme.RateTheme
 import com.rate.calculator.ui.worktypes.WorkTypesScreen
 import com.rate.calculator.ui.worktypes.WorkTypesViewModel
+import java.time.LocalDate
 import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +37,7 @@ class MainActivity : ComponentActivity() {
                             vm = viewModel { MonthsViewModel(repo) },
                             onMonthClick = { nav.navigate(Routes.month(it)) },
                             onWorkTypes = { nav.navigate(Routes.WORK_TYPES) },
+                            onAddEntry = { nav.navigate(Routes.day(LocalDate.now())) },
                         )
                     }
                     composable(Routes.WORK_TYPES) {
@@ -50,6 +54,18 @@ class MainActivity : ComponentActivity() {
                         MonthDetailScreen(
                             vm = viewModel(key = month.toString()) { MonthDetailViewModel(repo, month) },
                             onBack = { nav.popBackStack() },
+                            onAddEntry = { nav.navigate(Routes.day(it)) },
+                            onDayClick = { nav.navigate(Routes.day(it)) },
+                        )
+                    }
+                    composable(
+                        Routes.DAY,
+                        arguments = listOf(navArgument("date") { type = NavType.StringType }),
+                    ) { entry ->
+                        val date = LocalDate.parse(requireNotNull(entry.arguments?.getString("date")))
+                        DayEditScreen(
+                            vm = viewModel(key = "day-$date") { DayEditViewModel(repo, date) },
+                            onBack = { nav.popBackStack() },
                         )
                     }
                 }
@@ -62,5 +78,7 @@ object Routes {
     const val MONTHS = "months"
     const val MONTH = "month/{ym}"
     const val WORK_TYPES = "work-types"
+    const val DAY = "day/{date}"
     fun month(ym: YearMonth) = "month/$ym" // e.g. month/2026-10
+    fun day(date: LocalDate) = "day/$date" // e.g. day/2026-10-01
 }

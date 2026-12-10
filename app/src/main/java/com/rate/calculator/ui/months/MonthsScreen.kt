@@ -19,12 +19,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +67,7 @@ fun MonthsScreen(
     vm: MonthsViewModel,
     onMonthClick: (YearMonth) -> Unit,
     onWorkTypes: () -> Unit,
+    onAddEntry: () -> Unit,
 ) {
     val months by vm.months.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -108,6 +111,13 @@ fun MonthsScreen(
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onAddEntry,
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text("Add entry") },
+            )
+        },
     ) { padding ->
         val list = months
         when {
@@ -116,13 +126,13 @@ fun MonthsScreen(
             }
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), Alignment.Center) {
                 Text(
-                    "No entries yet.\nUse ⋮ → Import data file to bring in your old rate-data.json.",
+                    "No entries yet.\nTap Add entry, or use ⋮ → Import data file to bring in your old rate-data.json.",
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(list, key = { it.month.toString() }) { MonthRow(it, onClick = { onMonthClick(it.month) }) }

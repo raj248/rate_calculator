@@ -2,6 +2,7 @@ package com.rate.calculator.ui.month
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +16,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,7 +41,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rate.calculator.data.DayEntry
 import com.rate.calculator.data.Money
 import com.rate.calculator.ui.theme.HolidayRed
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.YearMonth
 import java.util.Locale
 
 private val titleFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
@@ -52,7 +57,12 @@ private const val W_TOTAL = 1.4f
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun MonthDetailScreen(vm: MonthDetailViewModel, onBack: () -> Unit) {
+fun MonthDetailScreen(
+    vm: MonthDetailViewModel,
+    onBack: () -> Unit,
+    onAddEntry: (LocalDate) -> Unit,
+    onDayClick: (LocalDate) -> Unit,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
 
     Scaffold(
@@ -66,6 +76,15 @@ fun MonthDetailScreen(vm: MonthDetailViewModel, onBack: () -> Unit) {
                 },
             )
         },
+        floatingActionButton = {
+            state?.let { st ->
+                ExtendedFloatingActionButton(
+                    onClick = { onAddEntry(defaultEntryDate(st, vm.month)) },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Add entry") },
+                )
+            }
+        },
     ) { padding ->
         val s = state
         if (s == null) {
@@ -75,7 +94,7 @@ fun MonthDetailScreen(vm: MonthDetailViewModel, onBack: () -> Unit) {
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = 96.dp),
         ) {
             item { StatsCard(s) }
             if (s.columns.isNotEmpty()) item { WorkTypeCard(s.columns) }
@@ -91,12 +110,19 @@ fun MonthDetailScreen(vm: MonthDetailViewModel, onBack: () -> Unit) {
             } else {
                 stickyHeader { TableHeader(s.columns) }
                 items(s.summary.days, key = { it.date.toString() }) { day ->
-                    DayRow(day, s.columns, isToday = day.date == s.today)
+                    DayRow(day, s.columns, isToday = day.date == s.today, onClick = { onDayClick(day.date) })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 }
             }
         }
     }
+}
+
+/** Today if we're looking at the current month, otherwise the first day of the month with no entry. */
+private fun defaultEntryDate(s: MonthDetailState, month: YearMonth): LocalDate {
+    if (YearMonth.from(s.today) == month) return s.today
+    val entered = s.summary.days.map { it.date }.toSet()
+    return (1..month.lengthOfMonth()).map { month.atDay(it) }.firstOrNull { it !in entered } ?: month.atDay(1)
 }
 
 // ---------- Stats ----------
@@ -199,10 +225,10 @@ private fun RowScope.HeaderCell(text: String, weight: Float) {
 }
 
 @Composable
-private fun DayRow(day: DayEntry, columns: List<TypeColumn>, isToday: Boolean) {
+private fun DayRow(day: DayEntry, columns: List<TypeColumn>, isToday: Boolean, onClick: () -> Unit) {
     val bg = if (isToday) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else Color.Transparent
     Row(
-        Modifier.fillMaxWidth().background(bg).padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).background(bg).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cell("%02d".format(day.date.dayOfMonth), W_DATE)

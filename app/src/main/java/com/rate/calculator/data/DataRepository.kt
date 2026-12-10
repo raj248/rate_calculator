@@ -76,6 +76,11 @@ class DataRepository(file: File, scope: CoroutineScope) {
         d.copy(days = d.days - date.toString())
     }
 
+    /** Saves [record] on [to] and removes the entry on [from] in one write (changing an entry's date). */
+    suspend fun moveDay(from: LocalDate, to: LocalDate, record: DayRecord) = update { d ->
+        d.copy(days = (d.days - from.toString() + (to.toString() to record)).toSortedMap())
+    }
+
     // ---------- Whole-dataset operations (import, sync) ----------
 
     suspend fun replaceAll(newData: AppData) = update(touch = false) {
