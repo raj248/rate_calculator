@@ -32,18 +32,35 @@ object LegacyImporter {
             .maxOfOrNull { (it as? JsonArray)?.size ?: 0 } ?: 0
 
     /**
-     * @param rates one rate per array slot, in slot order (e.g. [2.75, 2.0]).
+     * Rates for one column of the old file. If the rate changed once, days before
+     * [changedFrom] are priced at [earlier] and days from it onwards at [current].
+     */
+    data class ColumnRates(
+        val current: Double,
+        val earlier: Double? = null,
+        val changedFrom: LocalDate? = null,
+    ) {
+        fun rateOn(date: LocalDate): Double =
+            if (earlier != null && changedFrom != null && date < changedFrom) earlier else current
+    }
+
+    /** Same rate for every day in each column. */
+    fun parse(json: String, rates: List<Double>, now: Long = System.currentTimeMillis()): Result =
+        parseWithRates(json, rates.map { ColumnRates(it) }, now = now)
+
+    /**
+     * @param columns one entry per array slot, in slot order.
      * @param names optional display names for the created work types.
      */
-    fun parse(
+    fun parseWithRates(
         json: String,
-        rates: List<Double>,
-        names: List<String> = rates.map { "₹${Money.formatRate(it)} work" },
+        columns: List<ColumnRates>,
+        names: List<String> = columns.map { "₹${Money.formatRate(it.current)} work" },
         now: Long = System.currentTimeMillis(),
     ): Result {
-        require(rates.isNotEmpty()) { "Need at least one rate" }
-        val workTypes = rates.mapIndexed { i, rate ->
-            WorkType(id = i + 1, name = names.getOrElse(i) { "Work ${i + 1}" }, rate = rate, sortOrder = i)
+        require(columns.isNotEmpty()) { "Need at least one rate" }
+        val workTypes = columns.mapIndexed { i, col ->
+            WorkType(id = i + 1, name = names.getOrElse(i) { "Work ${i + 1}" }, rate = col.current, sortOrder = i)
         }
 
         val days = sortedMapOf<String, DayRecord>()
@@ -66,8 +83,8 @@ object LegacyImporter {
                 if (date == null || counts == null) { skipped += label; continue }
 
                 val items = counts.mapIndexedNotNull { slot, pieces ->
-                    if (pieces <= 0 || slot >= rates.size) null
-                    else WorkItem(type = slot + 1, pieces = pieces, rate = rates[slot])
+                    if (pieces <= 0 || slot >= columns.size) null
+                    else WorkItem(type = slot + 1, pieces = pieces, rate = columns[slot].rateOn(date))
                 }
                 days[date.toString()] = DayRecord(holiday = items.isEmpty(), items = items)
             }

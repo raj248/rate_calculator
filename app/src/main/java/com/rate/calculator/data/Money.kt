@@ -15,7 +15,10 @@ object Money {
     private val formatter = DecimalFormat("#,##0.##", DecimalFormatSymbols(Locale.US))
 
     /** 1078750 -> "₹10,787.5" ; 994500 -> "₹9,945" */
-    fun format(paise: Long): String = "₹" + formatter.format(paise / 100.0)
+    fun format(paise: Long): String = "₹" + formatPlain(paise)
+
+    /** Same as [format] without the ₹ sign, for table cells. */
+    fun formatPlain(paise: Long): String = formatter.format(paise / 100.0)
 
     /** Rate shown without the ₹ sign, e.g. 2.75 -> "2.75", 2.0 -> "2" */
     fun formatRate(rate: Double): String = formatter.format(rate)

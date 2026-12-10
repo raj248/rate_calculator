@@ -5,12 +5,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.rate.calculator.ui.month.MonthDetailScreen
+import com.rate.calculator.ui.month.MonthDetailViewModel
 import com.rate.calculator.ui.months.MonthsScreen
 import com.rate.calculator.ui.months.MonthsViewModel
 import com.rate.calculator.ui.theme.RateTheme
+import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -21,15 +26,31 @@ class MainActivity : ComponentActivity() {
         setContent {
             RateTheme {
                 val nav = rememberNavController()
-                NavHost(navController = nav, startDestination = "months") {
-                    composable("months") {
+                NavHost(navController = nav, startDestination = Routes.MONTHS) {
+                    composable(Routes.MONTHS) {
                         MonthsScreen(
                             vm = viewModel { MonthsViewModel(repo) },
-                            onMonthClick = { /* month detail screen comes in step 4 */ },
+                            onMonthClick = { nav.navigate(Routes.month(it)) },
+                        )
+                    }
+                    composable(
+                        Routes.MONTH,
+                        arguments = listOf(navArgument("ym") { type = NavType.StringType }),
+                    ) { entry ->
+                        val month = YearMonth.parse(requireNotNull(entry.arguments?.getString("ym")))
+                        MonthDetailScreen(
+                            vm = viewModel(key = month.toString()) { MonthDetailViewModel(repo, month) },
+                            onBack = { nav.popBackStack() },
                         )
                     }
                 }
             }
         }
     }
+}
+
+object Routes {
+    const val MONTHS = "months"
+    const val MONTH = "month/{ym}"
+    fun month(ym: YearMonth) = "month/$ym" // e.g. month/2026-10
 }

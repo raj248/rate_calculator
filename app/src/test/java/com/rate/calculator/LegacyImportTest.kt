@@ -72,6 +72,23 @@ class LegacyImportTest {
     }
 
     @Test
+    fun rateChangeFromJune2026() {
+        val columns = listOf(
+            LegacyImporter.ColumnRates(current = 2.75, earlier = 2.5, changedFrom = LocalDate.of(2026, 6, 1)),
+            LegacyImporter.ColumnRates(current = 2.0),
+        )
+        val data = LegacyImporter.parseWithRates(json, columns).data
+        val months = WageCalculator.months(data).associateBy { it.month.toString() }
+        assertEquals("₹11,312.5", Money.format(months.getValue("2025-12").totalPaise)) // ₹2.50
+        assertEquals("₹1,282.5", Money.format(months.getValue("2026-05").totalPaise))  // ₹2.50
+        assertEquals("₹10,140", Money.format(months.getValue("2026-06").totalPaise))   // ₹2.75
+        assertEquals("₹10,787.5", Money.format(months.getValue("2026-10").totalPaise)) // ₹2.75
+        assertEquals(2.5, data.days.getValue("2026-05-15").items.first().rate, 0.0)
+        assertEquals(2.75, data.days.getValue("2026-06-02").items.first().rate, 0.0)
+        assertEquals(2.75, data.workTypes.first().rate, 0.0) // current rate for new entries
+    }
+
+    @Test
     fun rateChangeDoesNotAffectSavedEntries() {
         val old = DayRecord(items = listOf(WorkItem(type = 1, pieces = 100, rate = 2.5)))
         val new = DayRecord(items = listOf(WorkItem(type = 1, pieces = 100, rate = 2.75)))

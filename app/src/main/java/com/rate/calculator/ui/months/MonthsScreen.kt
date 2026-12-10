@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -157,40 +159,74 @@ private fun MonthRow(summary: MonthSummary, onClick: () -> Unit) {
     }
 }
 
+/** Editable form state for one column of the old file. */
+private data class ColumnForm(val current: String, val earlier: String = "", val from: String = "")
+
+private val defaultForms = listOf(
+    ColumnForm(current = "2.75", earlier = "2.5", from = "2026-06"),
+    ColumnForm(current = "2"),
+)
+
+/** Returns the parsed rates, or null if the form has an error. */
+private fun ColumnForm.toRates(): LegacyImporter.ColumnRates? {
+    val cur = current.toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+    if (earlier.isBlank()) return LegacyImporter.ColumnRates(cur)
+    val old = earlier.toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+    val month = runCatching { YearMonth.parse(from.trim()) }.getOrNull() ?: return null
+    return LegacyImporter.ColumnRates(cur, old, month.atDay(1))
+}
+
 /**
  * The old file only has piece counts, so the user confirms which rate each
- * column was paid at. These rates are stored on every imported entry.
+ * column was paid at (and when it changed). The rate is stored on every
+ * imported entry, so later rate edits never change these days.
  */
 @Composable
 private fun LegacyRatesDialog(
     slots: Int,
     replacingExisting: Boolean,
-    onConfirm: (List<Double>) -> Unit,
+    onConfirm: (List<LegacyImporter.ColumnRates>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val defaults = listOf("2.75", "2")
-    val fields = remember { mutableStateListOf(*Array(slots) { defaults.getOrElse(it) { "" } }) }
-    val parsed = fields.map { it.toDoubleOrNull()?.takeIf { r -> r > 0 } }
+    val forms = remember {
+        mutableStateListOf(*Array(slots) { defaultForms.getOrElse(it) { ColumnForm(current = "") } })
+    }
+    val parsed = forms.map { it.toRates() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Import old data") },
         text = {
-            Column {
-                Text("Rate (₹ per piece) for each column in the old file:")
-                Spacer(Modifier.height(12.dp))
-                fields.forEachIndexed { i, value ->
-                    OutlinedTextField(
-                        value = value,
-                        onValueChange = { fields[i] = it },
-                        label = { Text("Column ${i + 1}") },
-                        singleLine = true,
-                        isError = parsed[i] == null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    )
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "Rate (₹ per piece) for each column. If a rate changed, fill in the " +
+                        "earlier rate and the month the new rate started (YYYY-MM).",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                forms.forEachIndexed { i, f ->
+                    Spacer(Modifier.height(16.dp))
+                    Text("Column ${i + 1}", style = MaterialTheme.typography.titleSmall)
+                    RateField("Current rate", f.current, isError = f.current.toDoubleOrNull() == null) {
+                        forms[i] = f.copy(current = it)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RateField("Earlier rate", f.earlier, Modifier.weight(1f), isError = false) {
+                            forms[i] = f.copy(earlier = it)
+                        }
+                        OutlinedTextField(
+                            value = f.from,
+                            onValueChange = { forms[i] = f.copy(from = it) },
+                            label = { Text("New from") },
+                            placeholder = { Text("2026-06") },
+                            singleLine = true,
+                            enabled = f.earlier.isNotBlank(),
+                            isError = f.earlier.isNotBlank() && parsed[i] == null,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
                 if (replacingExisting) {
+                    Spacer(Modifier.height(12.dp))
                     Text(
                         "This replaces all data currently in the app.",
                         color = MaterialTheme.colorScheme.error,
@@ -206,5 +242,24 @@ private fun LegacyRatesDialog(
             ) { Text("Import") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun RateField(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    isError: Boolean,
+    onChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        isError = isError,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = modifier,
     )
 }

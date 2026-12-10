@@ -44,10 +44,10 @@ class MonthsViewModel(private val repo: DataRepository) : ViewModel() {
         }.onFailure { message.value = "Couldn't read file: ${it.message}" }
     }
 
-    fun confirmLegacyImport(rates: List<Double>) {
+    fun confirmLegacyImport(columns: List<LegacyImporter.ColumnRates>) {
         val text = pendingLegacyJson.value ?: return
         pendingLegacyJson.value = null
-        runCatching { LegacyImporter.parse(text, rates) }
+        runCatching { LegacyImporter.parseWithRates(text, columns) }
             .onSuccess { result ->
                 viewModelScope.launch {
                     repo.replaceAll(result.data)
