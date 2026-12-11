@@ -38,6 +38,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -62,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rate.calculator.data.Accent
 import com.rate.calculator.data.AppData
 import com.rate.calculator.data.FontSize
+import com.rate.calculator.data.SyncStatus
 import com.rate.calculator.data.ThemeMode
 import com.rate.calculator.data.LegacyImporter
 import com.rate.calculator.ui.theme.accentSwatch
@@ -81,7 +83,8 @@ private fun stamp(millis: Long): String =
 @Composable
 fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val syncing by vm.syncing.collectAsStateWithLifecycle()
+    val status by vm.status.collectAsStateWithLifecycle()
+    val syncing = status is SyncStatus.Syncing
     val message by vm.message.collectAsStateWithLifecycle()
     val pendingLegacy by vm.pendingLegacy.collectAsStateWithLifecycle()
     val conflict by vm.conflict.collectAsStateWithLifecycle()
@@ -216,6 +219,18 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 }
             }
 
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sync automatically", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Uploads after every change and checks the gist when the app opens.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = settings.autoSync, onCheckedChange = vm::setAutoSync)
+            }
+
             Button(
                 onClick = vm::syncNow,
                 enabled = !syncing,
@@ -232,6 +247,19 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            when (val st = status) {
+                is SyncStatus.Failed -> Text(
+                    "${st.message}. Will retry automatically.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                is SyncStatus.NeedsAttention -> Text(
+                    st.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                else -> Unit
+            }
 
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
 

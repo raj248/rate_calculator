@@ -18,7 +18,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
 /** A problem talking to GitHub that is worth showing to the user as-is. */
-class GistException(message: String) : Exception(message)
+class GistException(message: String, val code: Int = 0) : Exception(message)
 
 data class GistFile(val name: String, val content: String)
 
@@ -83,7 +83,7 @@ class GistClient(
     private fun call(request: Request): String =
         http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw GistException(describe(response.code, text))
+            if (!response.isSuccessful) throw GistException(describe(response.code, text), response.code)
             text
         }
 

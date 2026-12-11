@@ -9,19 +9,17 @@ import com.rate.calculator.data.AppData
 import com.rate.calculator.data.AppSettings
 import com.rate.calculator.data.DataRepository
 import com.rate.calculator.data.FontSize
-import com.rate.calculator.data.GistClient
-import com.rate.calculator.data.GistException
-import com.rate.calculator.data.GistId
 import com.rate.calculator.data.LegacyImporter
 import com.rate.calculator.data.SettingsStore
-import com.rate.calculator.data.SyncAction
+import com.rate.calculator.data.SyncConflict
+import com.rate.calculator.data.SyncManager
+import com.rate.calculator.data.SyncOutcome
 import com.rate.calculator.data.SyncPlanner
+import com.rate.calculator.data.SyncStatus
 import com.rate.calculator.data.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -29,18 +27,14 @@ import java.io.IOException
 /** An old-format file waiting for the user to confirm its rates. */
 data class PendingLegacy(val json: String, val fromGist: Boolean)
 
-/** Phone and gist both changed since the last sync; the user picks which one wins. */
-data class SyncConflict(val local: AppData, val remote: AppData, val fileName: String)
-
 class SettingsViewModel(
     private val repo: DataRepository,
     private val store: SettingsStore,
-    private val gist: GistClient,
+    private val sync: SyncManager,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = store.settings
-
-    val syncing = MutableStateFlow(false)
+    val status: StateFlow<SyncStatus> = sync.status
 
     /** One-shot message for a snackbar. */
     val message = MutableStateFlow<String?>(null)
@@ -63,80 +57,38 @@ class SettingsViewModel(
 
     fun setGistId(id: String) = store.setGist(id, settings.value.gistFileName)
     fun setGistFileName(name: String) = store.setGist(settings.value.gistId, name)
+    fun setAutoSync(v: Boolean) = store.setAutoSync(v)
     fun saveToken(token: String) { store.saveToken(token); message.value = "Token saved" }
     fun clearToken() { store.clearToken(); message.value = "Token removed" }
 
     // ---------- Sync ----------
 
     fun syncNow() {
-        if (syncing.value) return
-        val s = settings.value
-        val gistId = GistId.normalize(s.gistId)
-        if (gistId == null) { message.value = "Enter your gist ID first"; return }
-        if (s.gistFileName.isBlank()) { message.value = "Enter the gist file name first"; return }
-        val token = store.token()
-        if (token == null) {
-            message.value = if (s.hasToken) "The saved token can't be read any more. Enter it again" else "Add your GitHub token first"
-            return
-        }
-        guarded { runSync(gistId, token, s) }
-    }
-
-    private suspend fun runSync(gistId: String, token: String, s: AppSettings) {
-        val local = repo.data.filterNotNull().first()
-        val remoteFile = gist.fetch(gistId, token, s.gistFileName.trim())
-        if (remoteFile.name != s.gistFileName) store.setGist(s.gistId, remoteFile.name)
-
-        val text = remoteFile.content
-        if (text.isNotBlank() && LegacyImporter.isLegacy(text)) {
-            pendingLegacy.value = PendingLegacy(text, fromGist = true)
-            return
-        }
-        val remote = if (text.isBlank()) AppData() else repo.fromJson(text)
-        if (remote.version > AppData.CURRENT_VERSION) {
-            message.value = "The gist was written by a newer version of the app. Update the app first"
-            return
-        }
-
-        when (SyncPlanner.decide(local, remote, s.lastSyncedUpdatedAt)) {
-            SyncAction.IN_SYNC -> {
-                store.setLastSync(local.updatedAt, now())
-                message.value = if (SyncPlanner.isEmpty(local)) "Nothing to sync yet" else "Already up to date"
-            }
-            SyncAction.PUSH -> {
-                gist.push(gistId, token, remoteFile.name, repo.toJson(local))
-                store.setLastSync(local.updatedAt, now())
-                message.value = "Uploaded ${local.days.size} days to the gist"
-            }
-            SyncAction.PULL -> {
-                repo.replaceAll(remote)
-                store.setLastSync(remote.updatedAt, now())
-                message.value = "Downloaded ${remote.days.size} days from the gist"
-            }
-            SyncAction.CONFLICT -> conflict.value = SyncConflict(local, remote, remoteFile.name)
-        }
+        if (status.value is SyncStatus.Syncing) return
+        viewModelScope.launch { handle(sync.sync()) }
     }
 
     /** [useGist] true = download (overwrite the phone); false = upload (overwrite the gist). */
     fun resolveConflict(useGist: Boolean) {
         val c = conflict.value ?: return
         conflict.value = null
-        val gistId = GistId.normalize(settings.value.gistId) ?: return
-        val token = store.token() ?: return
-        guarded {
-            if (useGist) {
-                repo.replaceAll(c.remote)
-                store.setLastSync(c.remote.updatedAt, now())
-                message.value = "Downloaded ${c.remote.days.size} days from the gist"
-            } else {
-                gist.push(gistId, token, c.fileName, repo.toJson(c.local))
-                store.setLastSync(c.local.updatedAt, now())
-                message.value = "Uploaded ${c.local.days.size} days to the gist"
-            }
-        }
+        viewModelScope.launch { handle(sync.resolveConflict(c, useGist)) }
     }
 
     fun dismissConflict() { conflict.value = null }
+
+    private fun handle(outcome: SyncOutcome) {
+        when (outcome) {
+            is SyncOutcome.NotConfigured -> message.value = outcome.message
+            SyncOutcome.NothingToSync -> message.value = "Nothing to sync yet"
+            SyncOutcome.UpToDate -> message.value = "Already up to date"
+            is SyncOutcome.Uploaded -> message.value = "Uploaded ${outcome.days} days to the gist"
+            is SyncOutcome.Downloaded -> message.value = "Downloaded ${outcome.days} days from the gist"
+            is SyncOutcome.Conflict -> conflict.value = outcome.conflict
+            is SyncOutcome.LegacyRemote -> pendingLegacy.value = PendingLegacy(outcome.json, fromGist = true)
+            is SyncOutcome.Failed -> message.value = outcome.message
+        }
+    }
 
     // ---------- Import / export ----------
 
@@ -147,7 +99,7 @@ class SettingsViewModel(
             } else {
                 // Already the new format (e.g. an export from this app). Stamp it as a local
                 // change so the next sync treats this phone's data as the newer one.
-                val data = repo.fromJson(text).copy(updatedAt = now())
+                val data = repo.fromJson(text).copy(updatedAt = System.currentTimeMillis())
                 if (hasData) pendingReplace.value = data else applyReplace(data)
             }
         }.onFailure { message.value = "Couldn't read file: ${it.message}" }
@@ -173,26 +125,22 @@ class SettingsViewModel(
         pendingLegacy.value = null
         runCatching { LegacyImporter.parseWithRates(pending.json, columns) }
             .onSuccess { result ->
-                guarded {
+                viewModelScope.launch {
                     repo.replaceAll(result.data)
                     val summary = buildString {
                         append("Imported ${result.importedDays} days")
                         if (result.skipped.isNotEmpty()) append(", skipped ${result.skipped.size}")
                     }
-                    if (pending.fromGist) {
-                        // Convert the gist to the new format straight away
-                        val s = settings.value
-                        val gistId = GistId.normalize(s.gistId)
-                        val token = store.token()
-                        if (gistId != null && token != null) {
-                            val saved = repo.data.value ?: result.data
-                            gist.push(gistId, token, s.gistFileName.trim(), repo.toJson(saved))
-                            store.setLastSync(saved.updatedAt, now())
-                            message.value = "$summary. The gist now uses the new format"
-                            return@guarded
-                        }
+                    if (!pending.fromGist) {
+                        message.value = summary
+                        return@launch
                     }
-                    message.value = summary
+                    // Convert the gist to the new format straight away
+                    message.value = when (val o = sync.uploadCurrent()) {
+                        is SyncOutcome.Uploaded -> "$summary. The gist now uses the new format"
+                        is SyncOutcome.Failed -> "$summary, but uploading failed: ${o.message}"
+                        else -> summary
+                    }
                 }
             }
             .onFailure { message.value = "Import failed: ${it.message}" }
@@ -210,29 +158,6 @@ class SettingsViewModel(
                 }
             }.onSuccess { message.value = "Exported ${data.days.size} days" }
                 .onFailure { message.value = "Export failed: ${it.message}" }
-        }
-    }
-
-    // ---------- Internals ----------
-
-    private fun now() = System.currentTimeMillis()
-
-    /** Runs [block] with the syncing flag set, turning known failures into a message. */
-    private fun guarded(block: suspend () -> Unit) {
-        syncing.value = true
-        viewModelScope.launch {
-            try {
-                block()
-            } catch (e: GistException) {
-                message.value = e.message
-            } catch (e: IOException) {
-                message.value = "Couldn't reach GitHub. Check your connection (${e.message})"
-            } catch (e: IllegalArgumentException) {
-                // includes kotlinx.serialization.SerializationException
-                message.value = "The gist file isn't valid Work Tracker data"
-            } finally {
-                syncing.value = false
-            }
         }
     }
 }

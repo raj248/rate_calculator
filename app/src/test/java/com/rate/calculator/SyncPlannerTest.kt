@@ -65,4 +65,21 @@ class SyncPlannerTest {
         assertEquals(null, GistId.normalize("not a gist"))
         assertEquals(null, GistId.normalize(""))
     }
+
+    @Test
+    fun interruptedUploadThatReachedTheGistIsNotAConflict() {
+        // Phone uploaded version 20, crashed before recording it, then edited again (30).
+        // The gist holds our own version 20, so this is a plain upload, not a conflict.
+        val local = data(30, "2026-10-01", "2026-10-02", "2026-10-03")
+        val remote = data(20, "2026-10-01", "2026-10-02")
+        assertEquals(SyncAction.CONFLICT, SyncPlanner.decide(local, remote, 10))
+        assertEquals(SyncAction.PUSH, SyncPlanner.decide(local, remote, 10, pendingPushUpdatedAt = 20))
+    }
+
+    @Test
+    fun pendingMarkerIsIgnoredWhenGistHasSomeoneElsesVersion() {
+        val local = data(30, "2026-10-01", "2026-10-02")
+        val remote = data(25, "2026-10-09")
+        assertEquals(SyncAction.CONFLICT, SyncPlanner.decide(local, remote, 10, pendingPushUpdatedAt = 20))
+    }
 }

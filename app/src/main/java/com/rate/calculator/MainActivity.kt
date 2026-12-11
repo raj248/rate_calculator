@@ -21,7 +21,6 @@ import com.rate.calculator.ui.month.MonthDetailScreen
 import com.rate.calculator.ui.month.MonthDetailViewModel
 import com.rate.calculator.ui.months.MonthsScreen
 import com.rate.calculator.ui.months.MonthsViewModel
-import com.rate.calculator.data.GistClient
 import com.rate.calculator.ui.settings.SettingsScreen
 import com.rate.calculator.ui.settings.SettingsViewModel
 import com.rate.calculator.ui.theme.RateTheme
@@ -58,7 +57,7 @@ class MainActivity : ComponentActivity() {
                 NavHost(navController = nav, startDestination = Routes.MONTHS) {
                     composable(Routes.MONTHS) {
                         MonthsScreen(
-                            vm = viewModel { MonthsViewModel(repo) },
+                            vm = viewModel { MonthsViewModel(repo, app.sync) },
                             onMonthClick = { nav.navigate(Routes.month(it)) },
                             onWorkTypes = { nav.navigate(Routes.WORK_TYPES) },
                             onSettings = { nav.navigate(Routes.SETTINGS) },
@@ -67,7 +66,7 @@ class MainActivity : ComponentActivity() {
                     }
                     composable(Routes.SETTINGS) {
                         SettingsScreen(
-                            vm = viewModel { SettingsViewModel(repo, app.settings, GistClient()) },
+                            vm = viewModel { SettingsViewModel(repo, app.settings, app.sync) },
                             onBack = { nav.popBackStack() },
                         )
                     }
