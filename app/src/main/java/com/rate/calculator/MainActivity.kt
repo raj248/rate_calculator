@@ -3,7 +3,12 @@ package com.rate.calculator
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -16,6 +21,9 @@ import com.rate.calculator.ui.month.MonthDetailScreen
 import com.rate.calculator.ui.month.MonthDetailViewModel
 import com.rate.calculator.ui.months.MonthsScreen
 import com.rate.calculator.ui.months.MonthsViewModel
+import com.rate.calculator.data.GistClient
+import com.rate.calculator.ui.settings.SettingsScreen
+import com.rate.calculator.ui.settings.SettingsViewModel
 import com.rate.calculator.ui.theme.RateTheme
 import com.rate.calculator.ui.worktypes.WorkTypesScreen
 import com.rate.calculator.ui.worktypes.WorkTypesViewModel
@@ -26,10 +34,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val repo = (application as RateApp).repository
+        val app = application as RateApp
+        val repo = app.repository
 
         setContent {
-            RateTheme {
+            val settings by app.settings.settings.collectAsStateWithLifecycle()
+            val dark = settings.themeMode.isDark(isSystemInDarkTheme())
+
+            // Keep status/navigation bar icons readable when the app theme differs from the system theme
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF),
+                        android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b),
+                    ) { dark },
+                )
+                onDispose {}
+            }
+
+            RateTheme(settings) {
                 val nav = rememberNavController()
                 NavHost(navController = nav, startDestination = Routes.MONTHS) {
                     composable(Routes.MONTHS) {
@@ -37,7 +61,14 @@ class MainActivity : ComponentActivity() {
                             vm = viewModel { MonthsViewModel(repo) },
                             onMonthClick = { nav.navigate(Routes.month(it)) },
                             onWorkTypes = { nav.navigate(Routes.WORK_TYPES) },
+                            onSettings = { nav.navigate(Routes.SETTINGS) },
                             onAddEntry = { nav.navigate(Routes.day(LocalDate.now())) },
+                        )
+                    }
+                    composable(Routes.SETTINGS) {
+                        SettingsScreen(
+                            vm = viewModel { SettingsViewModel(repo, app.settings, GistClient()) },
+                            onBack = { nav.popBackStack() },
                         )
                     }
                     composable(Routes.WORK_TYPES) {
@@ -78,6 +109,7 @@ object Routes {
     const val MONTHS = "months"
     const val MONTH = "month/{ym}"
     const val WORK_TYPES = "work-types"
+    const val SETTINGS = "settings"
     const val DAY = "day/{date}"
     fun month(ym: YearMonth) = "month/$ym" // e.g. month/2026-10
     fun day(date: LocalDate) = "day/$date" // e.g. day/2026-10-01
